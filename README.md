@@ -1,8 +1,8 @@
 # Us
 
 A private, single-page web app for two people. It's a shared digital notebook for a
-couple — a home feed, notes to each other, a shared to-do/rewards system, and a plans
-calendar — wrapped in a hand-drawn, sticky-note/polaroid visual style.
+couple — a home feed, notes to each other, a shared to-do list with a folder of couple
+games, and a plans calendar — wrapped in a hand-drawn, sticky-note/polaroid visual style.
 
 Live at: **https://gyamdenmanil.github.io/Kiman/**
 
@@ -50,7 +50,7 @@ needed.
 |---|---|
 | Home | Shared status ("home" / "out" / "at work" / custom), daily quote, days-together counter, next-milestone countdown, "thinking of you" nudge, photo feed |
 | Notes | Freeform notes left for each other |
-| Together | Shared task/checklist list with a spin-the-wheel reward system |
+| Together | Shared task/checklist list, plus a folder of couple games (Truth or Dare, Would You Rather, Get to Know You, trivia, and a color photo challenge) |
 | Plans | Shift/date calendar, plus a bucket list of undated "someday" ideas |
 
 ## Local development

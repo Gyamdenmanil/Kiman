@@ -109,10 +109,6 @@ const C = {
 };
 const STICKY_COLORS = ['#FFF2A8', '#FFD3E2', '#C8E6FF', '#D9F0CC'];
 const PAPER_TONES = ['#FFFDF8', '#FFF6E9', '#FDEEEA', '#F3F6EA'];
-const DEFAULT_REWARD_OPTIONS = [
-  'Who picks the movie', 'Who cooks dinner', 'Who pays for dinner',
-  'Cinema date', 'Fancy date night', 'Who plans the next date'
-];
 const STATUS_OPTIONS = [
   { key: 'home', icon: 'house', label: 'Home' },
   { key: 'out', icon: 'door', label: 'Going out' },
@@ -1193,88 +1189,239 @@ function TaskRow({ t, completion, onComplete, onUpdate, onUncomplete, onRemove }
   );
 }
 
-/* ============================================================= REWARD WHEEL */
-function RewardWheelModal({ options, spinsAvailable, onSpin, onClose, onAddOption, onRemoveOption, closing }) {
-  const [rotation, setRotation] = useState(0);
-  const [spinning, setSpinning] = useState(false);
-  const [result, setResult] = useState(null);
-  const [newOption, setNewOption] = useState('');
-  const wheelColors = [STICKY_COLORS[0], STICKY_COLORS[1], STICKY_COLORS[2], STICKY_COLORS[3], PAPER_TONES[1], PAPER_TONES[2]];
-  const segAngle = 360 / options.length;
-  const gradient = options.map((o, i) => `${wheelColors[i % wheelColors.length]} ${i * segAngle}deg ${(i + 1) * segAngle}deg`).join(', ');
+/* ============================================================= COUPLE GAMES */
+function randomIndex(len, exclude) {
+  if (len <= 1) return 0;
+  let i;
+  do { i = Math.floor(Math.random() * len); } while (i === exclude);
+  return i;
+}
 
-  const spin = () => {
-    if (spinsAvailable <= 0 || spinning) return;
-    setResult(null);
-    const extraTurns = 5 + Math.floor(Math.random() * 3);
-    const randomOffset = Math.random() * 360;
-    const newRotation = rotation + extraTurns * 360 + randomOffset;
-    setRotation(newRotation);
-    setSpinning(true);
-    setTimeout(() => {
-      const pointerAngle = (360 - (newRotation % 360) + 360) % 360;
-      const index = Math.floor(pointerAngle / segAngle) % options.length;
-      setResult(options[index]);
-      setSpinning(false);
-      onSpin(options[index]);
-    }, 3200);
-  };
+const TRUTHS = [
+  "What's a small thing I do that makes you happy?",
+  "What's your favorite memory of us so far?",
+  "What's something you were nervous to tell me at first?",
+  "What's a habit of mine you secretly love?",
+  "When did you know you had feelings for me?",
+  "What's one thing you want us to do together this year?",
+  "What's your love language, really?",
+  "What's a fear you haven't told me about?",
+  "What's the most romantic thing anyone's done for you?",
+  "What's something you want us to get better at, together?",
+  "What's your favorite way for me to say “I love you”?",
+  "What's a moment you felt closest to me?",
+  "What's something you're proud of that you don't talk about?",
+  "What's one thing you'd change about how we argue?",
+  "What's a dream you haven't told me yet?"
+];
+const DARES = [
+  "Send a voice message saying something you appreciate about your partner.",
+  "Do your best impression of your partner for 30 seconds.",
+  "Let your partner pick your profile picture for a day.",
+  "Give your partner a 60-second massage.",
+  "Text your partner your favorite thing about them, right now.",
+  "Let your partner choose what you wear tomorrow.",
+  "Recreate your first photo together.",
+  "Slow dance for one song, no music needed.",
+  "Write a mini love note and hide it somewhere they'll find it.",
+  "Let your partner scroll your camera roll for 30 seconds.",
+  "Do 10 jumping jacks while saying why you love them.",
+  "Cook (or order) their favorite meal this week.",
+  "Give your partner a genuine compliment they haven't heard before.",
+  "Let them pick the next movie or show, no vetoes.",
+  "Draw a portrait of your partner in under a minute."
+];
+const WOULD_YOU_RATHER = [
+  ['Travel the world together with no budget', 'Build your dream house together and never leave'],
+  ['Only be able to text each other', 'Only be able to call each other'],
+  ['Always know what I’m thinking', 'Always know what I’m feeling'],
+  ['Relive our first date', 'Skip ahead and see our future'],
+  ['Cook every meal together', 'Never have to cook again'],
+  ['Go on a spontaneous road trip', 'Plan a dream vacation months ahead'],
+  ['Have a joint bank account', 'Keep finances totally separate'],
+  ['Get matching tattoos', 'Get matching pet nicknames only'],
+  ['Spend a rainy day in bed', 'Spend a sunny day outdoors'],
+  ['Fight it out immediately', 'Take space and talk later'],
+  ['Move to a new city together', 'Stay near family forever'],
+  ['Have a big wedding', 'Elope somewhere just the two of you'],
+  ['Get a dog', 'Get a cat'],
+  ['Always be 10 minutes early', 'Always be 10 minutes late'],
+  ['Watch the sunrise together', 'Watch the sunset together']
+];
+const GET_TO_KNOW_QUESTIONS = [
+  "What does your ideal ordinary Sunday look like?",
+  "What's something you needed to hear as a kid that you still need to hear now?",
+  "What does feeling loved look like to you, specifically?",
+  "What's a belief you held strongly and later changed your mind about?",
+  "What's something about your family you want to keep, and something you'd do differently?",
+  "What's a risk you're glad you took?",
+  "What does “home” mean to you?",
+  "What's something you're still figuring out about yourself?",
+  "What's a compliment you've received that stuck with you?",
+  "What would you want to be doing five years from now?",
+  "What's something you wish more people asked you about?",
+  "What's a moment that changed how you see the world?",
+  "What do you need most from me on a hard day?",
+  "What's something you're grateful for that's easy to overlook?",
+  "What does a meaningful life look like to you?"
+];
+const TRIVIA_PROMPTS = [
+  "What's {partner}'s comfort food?",
+  "What's {partner}'s biggest pet peeve?",
+  "What was {partner}'s first job?",
+  "What's {partner} secretly really good at?",
+  "What's {partner}'s go-to karaoke song?",
+  "What's {partner} most afraid of?",
+  "What's {partner}'s favorite way to relax?",
+  "What's a nickname {partner} had growing up?",
+  "What's {partner}'s dream vacation?",
+  "What's {partner}'s love language?",
+  "What's {partner}'s favorite childhood memory?",
+  "What's the last thing that made {partner} really laugh?",
+  "What's {partner}'s guilty pleasure?",
+  "What's {partner}'s biggest goal right now?",
+  "What's {partner}'s order at your favorite restaurant?"
+];
+const COLOR_PROMPTS = [
+  { name: 'Red', hex: '#E15554' },
+  { name: 'Orange', hex: '#F0954D' },
+  { name: 'Yellow', hex: '#F0D64D' },
+  { name: 'Green', hex: '#8FA47E' },
+  { name: 'Blue', hex: '#5B9BD5' },
+  { name: 'Purple', hex: '#9B7FC7' },
+  { name: 'Pink', hex: '#F0A6C0' },
+  { name: 'Brown', hex: '#8B5E3C' },
+  { name: 'Black', hex: '#3A2E28' },
+  { name: 'White or Grey', hex: '#C9C2B8' },
+  { name: 'Gold', hex: '#D4AF37' },
+  { name: 'Teal', hex: '#4FA89B' }
+];
+const GAMES = [
+  { key: 'truthdare', label: 'Truth or Dare', icon: 'fire', bg: STICKY_COLORS[1] },
+  { key: 'wyr', label: 'Would You Rather', icon: 'cloud', bg: STICKY_COLORS[2] },
+  { key: 'getknow', label: 'Get to Know You', icon: 'book', bg: STICKY_COLORS[0] },
+  { key: 'trivia', label: 'How Well Do You Know Me', icon: 'lips', bg: STICKY_COLORS[3] },
+  { key: 'colorphoto', label: 'Color Photo Challenge', icon: 'camera', bg: PAPER_TONES[1] }
+];
 
-  const addOption = e => {
-    e.preventDefault();
-    if (!newOption.trim()) return;
-    onAddOption(newOption.trim());
-    setNewOption('');
-  };
+function CardDeck({ game, partnerName, onBack }) {
+  const isTruthDare = game.key === 'truthdare';
+  const [mode, setMode] = useState(isTruthDare ? null : 'default');
+  const [index, setIndex] = useState(-1);
+
+  const list = useMemo(() => {
+    if (game.key === 'truthdare') return mode === 'dare' ? DARES : TRUTHS;
+    if (game.key === 'wyr') return WOULD_YOU_RATHER;
+    if (game.key === 'getknow') return GET_TO_KNOW_QUESTIONS;
+    if (game.key === 'trivia') return TRIVIA_PROMPTS;
+    return [];
+  }, [game.key, mode]);
+
+  useEffect(() => {
+    if (list.length) setIndex(randomIndex(list.length, -1));
+  }, [list]);
+
+  const next = () => setIndex(i => randomIndex(list.length, i));
+  const prompt = list[index];
+
+  return (
+    <div>
+      <button onClick={onBack} className="press" style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.sub, fontSize: 14, fontFamily: "'Patrick Hand', cursive", padding: 0, marginBottom: 10 }}>← Back to games</button>
+
+      {isTruthDare && !mode && (
+        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 16 }}>
+          <Btn variant="accent" onClick={() => setMode('truth')} rot={-1}>Truth</Btn>
+          <Btn variant="accent" onClick={() => setMode('dare')} rot={1}>Dare</Btn>
+        </div>
+      )}
+
+      {(!isTruthDare || mode) && prompt != null && (
+        <React.Fragment>
+          <Paper key={`${game.key}-${mode}-${index}`} torn tone={index % PAPER_TONES.length} rotate={index % 2 ? 0.8 : -0.8} style={{ padding: 22, marginTop: 16, minHeight: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
+            {game.key === 'wyr' ? (
+              <div style={{ fontFamily: "'Patrick Hand', cursive", fontSize: 17, color: C.ink, lineHeight: 1.4 }}>
+                Would you rather <strong>{prompt[0]}</strong> or <strong>{prompt[1]}</strong>?
+              </div>
+            ) : (
+              <div style={{ fontFamily: "'Patrick Hand', cursive", fontSize: 17, color: C.ink, lineHeight: 1.4 }}>
+                {game.key === 'trivia' ? prompt.replace('{partner}', partnerName) : prompt}
+              </div>
+            )}
+          </Paper>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
+            {isTruthDare && <Btn variant="ghost" onClick={() => setMode(null)} rot={-1}>Switch</Btn>}
+            <Btn variant="accent" onClick={next} rot={1}>Next</Btn>
+          </div>
+        </React.Fragment>
+      )}
+    </div>
+  );
+}
+
+function ColorPhotoGame({ addPhoto, onBack }) {
+  const [index, setIndex] = useState(() => randomIndex(COLOR_PROMPTS.length, -1));
+  const [showCamera, setShowCamera] = useState(false);
+  const color = COLOR_PROMPTS[index];
+  const shuffle = () => setIndex(i => randomIndex(COLOR_PROMPTS.length, i));
+  const addPhotoWithCaption = p => addPhoto({ ...p, caption: `Color hunt: ${color.name}` });
+
+  if (showCamera) {
+    return (
+      <div>
+        <button onClick={() => setShowCamera(false)} className="press" style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.sub, fontSize: 14, fontFamily: "'Patrick Hand', cursive", padding: 0, marginBottom: 10 }}>← Back</button>
+        <QuickCamera addPhoto={addPhotoWithCaption} onClose={() => setShowCamera(false)} />
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <button onClick={onBack} className="press" style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.sub, fontSize: 14, fontFamily: "'Patrick Hand', cursive", padding: 0, marginBottom: 10 }}>← Back to games</button>
+      <div style={{ textAlign: 'center', marginTop: 10 }}>
+        <div style={{ fontFamily: 'Indie Flower', fontSize: 13, color: C.faint, marginBottom: 10 }}>FIND SOMETHING&hellip;</div>
+        <div style={{
+          width: 120, height: 120, borderRadius: '50%', margin: '0 auto 12px', background: color.hex,
+          border: '4px solid #fff', boxShadow: '0 4px 16px rgba(58,46,40,0.25)'
+        }} />
+        <div style={{ fontFamily: 'Caveat', fontSize: 28, fontWeight: 700, color: C.ink, marginBottom: 18 }}>{color.name}</div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+          <Btn variant="ghost" onClick={shuffle} rot={-1}>New Color</Btn>
+          <Btn variant="accent" onClick={() => setShowCamera(true)} rot={1}><Doodle type="camera" size={15} inline stroke="#fff" /> Take Photo</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GamesModal({ onClose, closing, addPhoto, partnerName }) {
+  const [activeGame, setActiveGame] = useState(null);
 
   return (
     <div className={closing ? 'modal-out' : 'fade-in'} onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(58,46,40,0.35)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} className={closing ? 'modal-panel-out' : ''} style={{ background: C.paper, borderRadius: 20, padding: 24, maxWidth: 420, width: '100%', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', textAlign: 'center', position: 'relative' }}>
+      <div onClick={e => e.stopPropagation()} className={closing ? 'modal-panel-out' : ''} style={{ background: C.paper, borderRadius: 20, padding: 24, maxWidth: 420, width: '100%', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', position: 'relative' }}>
         <button onClick={onClose} className="press" style={{ position: 'absolute', top: 12, right: 12, background: 'none', border: 'none', cursor: 'pointer', color: C.sub, fontSize: 18 }}>✕</button>
-        <h3 style={{ fontFamily: 'Caveat', fontSize: 26, fontWeight: 700, margin: '0 0 16px', color: C.ink }}>Spin for a reward</h3>
-        <div style={{ position: 'relative', width: 240, height: 240, margin: '0 auto 20px' }}>
-          <div style={{ position: 'absolute', top: -10, left: '50%', marginLeft: -10, width: 0, height: 0, borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderTop: `16px solid ${C.accentDark}`, zIndex: 2 }} />
-          <div style={{
-            width: 240, height: 240, borderRadius: '50%', position: 'relative', overflow: 'hidden',
-            background: `conic-gradient(${gradient})`,
-            transform: `rotate(${rotation}deg)`, transition: spinning ? 'transform 3.2s cubic-bezier(.17,.67,.32,1.01)' : 'none',
-            border: '4px solid #fff', boxShadow: '0 4px 16px rgba(58,46,40,0.25)'
-          }}>
-            {options.map((o, i) => {
-              const mid = i * segAngle + segAngle / 2;
-              return (
-                <div key={i} style={{ position: 'absolute', inset: 0, transform: `rotate(${mid}deg)`, pointerEvents: 'none' }}>
-                  <div style={{
-                    position: 'absolute', top: 14, left: '50%', width: 84, transform: 'translateX(-50%)',
-                    fontSize: 11, lineHeight: 1.15, fontFamily: "'Patrick Hand', cursive", color: C.ink,
-                    textAlign: 'center', overflowWrap: 'break-word'
-                  }}>{o}</div>
-                </div>
-              );
-            })}
+        <h3 style={{ fontFamily: 'Caveat', fontSize: 26, fontWeight: 700, margin: '0 0 16px', color: C.ink, textAlign: 'center' }}>
+          {activeGame ? GAMES.find(g => g.key === activeGame).label : 'Games'}
+        </h3>
+
+        {!activeGame ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+            {GAMES.map(g => (
+              <button key={g.key} onClick={() => setActiveGame(g.key)} className="press" style={{
+                border: 'none', borderRadius: '18px 8px 18px 8px/8px 18px 8px 18px', cursor: 'pointer',
+                background: g.bg, padding: '18px 10px', display: 'flex', flexDirection: 'column',
+                alignItems: 'center', gap: 8, transform: `rotate(${(g.key.length % 2 ? 1 : -1) * 1}deg)`
+              }}>
+                <Doodle type={g.icon} size={26} inline stroke={C.ink} />
+                <div style={{ fontSize: 13, fontFamily: "'Patrick Hand', cursive", color: C.ink, textAlign: 'center' }}>{g.label}</div>
+              </button>
+            ))}
           </div>
-        </div>
-        {result && <div className="fade-up" style={{ fontFamily: 'Shadows Into Light', fontSize: 22, color: C.accentDark, marginBottom: 14 }}>{result}!</div>}
-        <Btn variant="accent" onClick={spin} disabled={spinsAvailable <= 0 || spinning} rot={0}>
-          {spinning ? 'Spinning…' : `Spin (${spinsAvailable} available)`}
-        </Btn>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', marginTop: 18 }}>
-          {options.map((o, i) => (
-            <span key={i} style={{
-              display: 'inline-flex', alignItems: 'center', gap: 5, border: `1.5px solid ${C.line}`, background: '#fff',
-              borderRadius: 999, padding: '5px 6px 5px 10px', fontSize: 12.5, fontFamily: "'Patrick Hand', cursive", color: C.ink
-            }}>
-              {o}
-              <button onClick={() => onRemoveOption(i)} disabled={options.length <= 1} title="Remove" className="press" style={{
-                border: 'none', background: 'none', color: C.faint, cursor: options.length <= 1 ? 'default' : 'pointer', fontSize: 12, display: 'flex', padding: 0
-              }}>✕</button>
-            </span>
-          ))}
-        </div>
-        <form onSubmit={addOption} style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-          <Input value={newOption} onChange={e => setNewOption(e.target.value)} placeholder="Add your own reward…" />
-          <Btn type="submit" variant="subtle" rot={-1}>Add</Btn>
-        </form>
+        ) : activeGame === 'colorphoto' ? (
+          <ColorPhotoGame addPhoto={addPhoto} onBack={() => setActiveGame(null)} />
+        ) : (
+          <CardDeck game={GAMES.find(g => g.key === activeGame)} partnerName={partnerName} onBack={() => setActiveGame(null)} />
+        )}
       </div>
     </div>
   );
@@ -1286,10 +1433,11 @@ function dailyTasks(templates) {
   return templates.slice(0, 3);
 }
 
-function TogetherPage({ tasksData, setTasksData, activeUser, rewards, setRewards }) {
+function TogetherPage({ tasksData, setTasksData, activeUser, config, addPhoto }) {
   const [customText, setCustomText] = useState('');
-  const [showWheel, setShowWheel] = useState(false);
-  const wheelT = useModalTransition(showWheel);
+  const [showGames, setShowGames] = useState(false);
+  const gamesT = useModalTransition(showGames);
+  const partnerName = activeUser === config.nameA ? config.nameB : config.nameA;
   const today = todayStr();
   const todaysCompletions = tasksData.completions[today] || {};
 
@@ -1299,15 +1447,6 @@ function TogetherPage({ tasksData, setTasksData, activeUser, rewards, setRewards
     day[taskId] = { by: activeUser, at: Date.now(), ...(extra || {}) };
     next.completions[today] = day;
     setTasksData(next);
-    setRewards(r => {
-      const progress = (r.progress || 0) + 1;
-      if (progress >= 7) {
-        const spins = { ...(r.spins || {}) };
-        spins[activeUser] = (spins[activeUser] || 0) + 1;
-        return { ...r, spins, progress: 0 };
-      }
-      return { ...r, progress };
-    });
   };
   const uncompleteTask = taskId => {
     const next = { ...tasksData, completions: { ...tasksData.completions } };
@@ -1333,23 +1472,6 @@ function TogetherPage({ tasksData, setTasksData, activeUser, rewards, setRewards
   const todaysTasks = dailyTasks(tasksData.templates);
   const doneCount = todaysTasks.filter(t => todaysCompletions[t.id]).length;
   const allDone = todaysTasks.length > 0 && doneCount === todaysTasks.length;
-
-  const options = (rewards.options && rewards.options.length) ? rewards.options : DEFAULT_REWARD_OPTIONS;
-  const mySpins = (rewards.spins && rewards.spins[activeUser]) || 0;
-  const progress = rewards.progress || 0;
-  const onSpin = result => {
-    setRewards(r => ({
-      ...r,
-      spins: { ...(r.spins || {}), [activeUser]: Math.max(0, ((r.spins || {})[activeUser] || 0) - 1) },
-      log: [...(r.log || []), { id: uid(), by: activeUser, result, at: Date.now() }]
-    }));
-  };
-  const onAddOption = text => setRewards(r => ({ ...r, options: [...(r.options && r.options.length ? r.options : DEFAULT_REWARD_OPTIONS), text] }));
-  const onRemoveOption = index => setRewards(r => {
-    const current = (r.options && r.options.length) ? r.options : DEFAULT_REWARD_OPTIONS;
-    if (current.length <= 1) return r;
-    return { ...r, options: current.filter((_, i) => i !== index) };
-  });
 
   return (
     <div style={{ maxWidth: 520, margin: '0 auto', padding: '32px 20px 40px' }}>
@@ -1382,26 +1504,24 @@ function TogetherPage({ tasksData, setTasksData, activeUser, rewards, setRewards
       </form>
 
       <div style={{ marginTop: 30, textAlign: 'center' }}>
-        <div style={{ fontFamily: 'Indie Flower', fontSize: 13, color: C.faint, marginBottom: 10 }}>REWARD WHEEL</div>
-        <button onClick={() => mySpins > 0 && setShowWheel(true)} className="press" style={{
+        <div style={{ fontFamily: 'Indie Flower', fontSize: 13, color: C.faint, marginBottom: 10 }}>GAMES</div>
+        <button onClick={() => setShowGames(true)} className="press" style={{
           display: 'inline-flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4,
-          width: 104, height: 104, borderRadius: '50%', cursor: mySpins > 0 ? 'pointer' : 'default',
-          background: mySpins > 0 ? STICKY_COLORS[0] : C.paper,
-          border: `2px dashed ${mySpins > 0 ? C.accent : C.faint}`,
+          width: 104, height: 104, borderRadius: '50%', cursor: 'pointer',
+          background: STICKY_COLORS[1],
+          border: `2px dashed ${C.accent}`,
           transform: 'rotate(-2deg)'
         }}>
-          <Doodle type="wheel" size={30} inline stroke={mySpins > 0 ? C.accentDark : C.faint} />
-          <div style={{ fontSize: 13, fontFamily: "'Patrick Hand', cursive", color: mySpins > 0 ? C.ink : C.faint }}>
-            {mySpins > 0 ? `${mySpins} spin${mySpins > 1 ? 's' : ''}!` : `${progress}/7`}
-          </div>
+          <Doodle type="star" size={30} inline stroke={C.accentDark} />
+          <div style={{ fontSize: 13, fontFamily: "'Patrick Hand', cursive", color: C.ink }}>Play</div>
         </button>
         <div style={{ fontSize: 12, color: C.faint, marginTop: 8 }}>
-          {mySpins > 0 ? 'You have a spin waiting — open the wheel!' : `${7 - progress} more task${7 - progress === 1 ? '' : 's'} completed together earns the next spin`}
+          A little folder of couple games — truth or dare, would you rather, and more.
         </div>
       </div>
 
-      {wheelT.show && ReactDOM.createPortal(
-        <RewardWheelModal options={options} spinsAvailable={mySpins} onSpin={onSpin} onClose={() => setShowWheel(false)} onAddOption={onAddOption} onRemoveOption={onRemoveOption} closing={wheelT.closing} />,
+      {gamesT.show && ReactDOM.createPortal(
+        <GamesModal onClose={() => setShowGames(false)} closing={gamesT.closing} addPhoto={addPhoto} partnerName={partnerName} />,
         document.body
       )}
     </div>
@@ -2466,7 +2586,6 @@ function App() {
   const [plans, setPlans] = useState([]);
   const [status, setStatus] = useState({});
   const [statusLog, setStatusLog] = useState({});
-  const [rewards, setRewards] = useState({ points: {}, spins: {}, options: DEFAULT_REWARD_OPTIONS.slice(), log: [] });
   const [streak, setStreak] = useState({ count: 0, last: '' });
   const [wishlist, setWishlist] = useState([]);
   const [lastNudge, setLastNudge] = useState(null);
@@ -2512,7 +2631,6 @@ function App() {
         setPlans(state.plans || []);
         setStatus(state.status || {});
         setStatusLog(state.statusLog || {});
-        setRewards(state.rewards || { points: {}, spins: {}, options: DEFAULT_REWARD_OPTIONS.slice(), log: [] });
         setStreak(state.streak || { count: 0, last: '' });
         setWishlist(state.wishlist || []);
         setLastNudge(state.lastNudge || null);
@@ -2542,16 +2660,16 @@ function App() {
   useEffect(() => {
     if (loading) return;
     if (skipSaveRef.current) { skipSaveRef.current = false; return; }
-    saveState({ config, tasks: tasksData, notes, plans, status, statusLog, rewards, streak, wishlist, lastNudge, nudgeSeenAt, updatedAt: Date.now() });
-  }, [config, tasksData, notes, plans, status, statusLog, rewards, streak, wishlist, lastNudge, nudgeSeenAt]);
+    saveState({ config, tasks: tasksData, notes, plans, status, statusLog, streak, wishlist, lastNudge, nudgeSeenAt, updatedAt: Date.now() });
+  }, [config, tasksData, notes, plans, status, statusLog, streak, wishlist, lastNudge, nudgeSeenAt]);
 
-  // Live-ish sync: poll the shared doc every ~4.5s so statuses/notes/tasks/rewards made on
+  // Live-ish sync: poll the shared doc every ~4.5s so statuses/notes/tasks made on
   // one phone show up on the other without a manual refresh. Deliberately NOT polling the
   // photos collection here — listing it costs one read per photo, every poll, so it would
   // burn through the free daily read quota fast as the photo count grows. Photos still load
   // fresh each time the app opens; just not live tick-to-tick.
   const latestRef = useRef({});
-  useEffect(() => { latestRef.current = { config, tasksData, notes, plans, status, statusLog, rewards, streak, wishlist, lastNudge, nudgeSeenAt }; });
+  useEffect(() => { latestRef.current = { config, tasksData, notes, plans, status, statusLog, streak, wishlist, lastNudge, nudgeSeenAt }; });
   useEffect(() => {
     if (loading) return;
     const poll = async () => {
@@ -2569,7 +2687,6 @@ function App() {
       maybeSet(setPlans, state.plans || [], cur.plans);
       maybeSet(setStatus, state.status || {}, cur.status);
       maybeSet(setStatusLog, state.statusLog || {}, cur.statusLog);
-      maybeSet(setRewards, state.rewards || { points: {}, spins: {}, options: DEFAULT_REWARD_OPTIONS.slice(), log: [] }, cur.rewards);
       maybeSet(setStreak, state.streak || { count: 0, last: '' }, cur.streak);
       maybeSet(setWishlist, state.wishlist || [], cur.wishlist);
       maybeSet(setLastNudge, state.lastNudge || null, cur.lastNudge);
@@ -2632,7 +2749,7 @@ function App() {
       status={status} setStatus={setStatus} statusLog={statusLog} setStatusLog={setStatusLog} goTo={setTab} openBooth={() => setShowPhotobooth(true)} openTurnBooth={() => setShowTurnPhotobooth(true)} openQuickCamera={() => setShowQuickCamera(true)} onSignOut={() => setAuthedUser(null)}
       lastNudge={lastNudge} nudgeSeenAt={nudgeSeenAt} onSendNudge={sendNudge} onDismissNudge={dismissNudge} />,
     <NotesPage key="notes" notes={notes} addNote={addNote} removeNote={removeNote} activeUser={authedUser} />,
-    <TogetherPage key="together" tasksData={tasksData} setTasksData={setTasksData} activeUser={authedUser} rewards={rewards} setRewards={setRewards} />,
+    <TogetherPage key="together" tasksData={tasksData} setTasksData={setTasksData} activeUser={authedUser} config={config} addPhoto={addPhoto} />,
     <PlansPage key="plans" plans={plans} setPlans={setPlans} config={config} activeUser={authedUser} wishlist={wishlist} setWishlist={setWishlist} />
   ];
 
