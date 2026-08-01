@@ -48,10 +48,10 @@ needed.
 
 | Tab | Purpose |
 |---|---|
-| Home | Shared status ("home" / "out" / "at work" / custom), daily quote, days-together counter, photo feed |
+| Home | Shared status ("home" / "out" / "at work" / custom), daily quote, days-together counter, next-milestone countdown, "thinking of you" nudge, photo feed |
 | Notes | Freeform notes left for each other |
 | Together | Shared task/checklist list with a spin-the-wheel reward system |
-| Plans | Shift/date calendar |
+| Plans | Shift/date calendar, plus a bucket list of undated "someday" ideas |
 
 ## Local development
 

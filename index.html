@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Us</title>
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -23,8 +23,10 @@
     background: #F6ECDD;
     color: #3A2E28;
     -webkit-font-smoothing: antialiased;
+    overscroll-behavior-x: none;
   }
-  #root { min-height: 100vh; }
+  #root { min-height: 100vh; min-height: 100dvh; }
+  .min-h-dvh { min-height: 100vh; min-height: 100dvh; }
   a { color: #C4667B; }
   a:hover { color: #A8536C; }
   ::-webkit-scrollbar { width: 8px; }
@@ -77,6 +79,11 @@
 
   .tab-btn { transition: transform 0.2s ease; }
   .tab-btn:active { animation: squash 0.25s ease; }
+
+  @keyframes modalFadeOut { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes modalPanelOut { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.94); } }
+  .modal-out { animation: modalFadeOut 0.18s ease forwards; }
+  .modal-panel-out { animation: modalPanelOut 0.18s ease forwards; }
 </style>
 </head>
 <body>
@@ -390,6 +397,28 @@ function daysBetween(dateStr) {
   const start = new Date(dateStr).getTime();
   const now = Date.now();
   return Math.max(0, Math.floor((now - start) / 86400000));
+}
+
+// Nearest upcoming round day-count or yearly anniversary from `togetherSince`.
+function nextMilestone(togetherSince, now = new Date()) {
+  if (!togetherSince) return null;
+  const start = new Date(togetherSince + 'T00:00:00');
+  if (isNaN(start.getTime())) return null;
+  const candidates = [];
+  [100, 365, 500, 730, 1000].forEach(n => candidates.push({ n, kind: 'days' }));
+  for (let n = 1500; n <= 5000; n += 500) candidates.push({ n, kind: 'days' });
+  for (let y = 1; y <= 30; y++) candidates.push({ n: y, kind: 'years' });
+  const withDates = candidates.map(c => {
+    const date = c.kind === 'days'
+      ? new Date(start.getTime() + c.n * 86400000)
+      : new Date(start.getFullYear() + c.n, start.getMonth(), start.getDate());
+    return { ...c, date };
+  }).filter(c => c.date > now).sort((a, b) => a.date - b.date);
+  if (!withDates.length) return null;
+  const m = withDates[0];
+  const daysAway = Math.ceil((m.date - now) / 86400000);
+  const label = m.kind === 'years' ? `${m.n} year${m.n === 1 ? '' : 's'} together` : `${m.n.toLocaleString()} days together`;
+  return { label, date: m.date, daysAway };
 }
 const CLOUDINARY_CLOUD_NAME = 'bidyp31e';
 const CLOUDINARY_UPLOAD_PRESET = 'manilkiki';
@@ -725,6 +754,27 @@ function PaperClip({ style }) {
   );
 }
 
+// Keeps rendering a modal for `duration` ms after `value` goes falsy, so a CSS exit
+// animation has time to play instead of an instant unmount. Caches the last truthy
+// value as `content` so object/id-driven modals don't lose their data mid-exit.
+function useModalTransition(value, duration = 180) {
+  const [content, setContent] = useState(value || null);
+  const [closing, setClosing] = useState(false);
+  const timerRef = useRef(null);
+  useEffect(() => {
+    clearTimeout(timerRef.current);
+    if (value) {
+      setContent(value);
+      setClosing(false);
+    } else if (content) {
+      setClosing(true);
+      timerRef.current = setTimeout(() => { setContent(null); setClosing(false); }, duration);
+    }
+    return () => clearTimeout(timerRef.current);
+  }, [value]);
+  return { show: !!content, closing, content };
+}
+
 /* ============================================================= SETUP */
 function SetupScreen({ onDone }) {
   const [nameA, setNameA] = useState('');
@@ -737,7 +787,7 @@ function SetupScreen({ onDone }) {
     onDone({ setupDone: true, nameA: nameA.trim(), nameB: nameB.trim(), togetherSince });
   };
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative' }}>
+    <div className="min-h-dvh" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative' }}>
       <AmbientBackground />
       <div className="fade-up" style={{ maxWidth: 400, width: '100%', position: 'relative', zIndex: 1 }}>
         <div style={{ textAlign: 'center', marginBottom: 22 }}>
@@ -839,7 +889,7 @@ function LoginBackgroundWords() {
 function LoginScreen({ config, onLogin }) {
   const profiles = [config.nameA, config.nameB];
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden', background: '#EFE0C4' }}>
+    <div className="min-h-dvh" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden', background: '#EFE0C4' }}>
       <LoginBackgroundWords />
       <div className="fade-up" style={{ maxWidth: 360, width: '100%', position: 'relative', zIndex: 1 }}>
         <div style={{ textAlign: 'center', marginBottom: 20 }}>
@@ -919,7 +969,7 @@ function Polaroid({ p, i, onOpen, onSaveCaption, onDelete }) {
   );
 }
 
-function PhotoLightbox({ photo, onClose, onSaveCaption, onDelete }) {
+function PhotoLightbox({ photo, onClose, onSaveCaption, onDelete, closing }) {
   const [caption, setCaption] = useState(photo.caption || '');
   const [editing, setEditing] = useState(false);
   const [imgError, setImgError] = useState(false);
@@ -929,11 +979,11 @@ function PhotoLightbox({ photo, onClose, onSaveCaption, onDelete }) {
     setEditing(false);
   };
   return (
-    <div className="fade-in" onClick={onClose} style={{
+    <div className={closing ? 'modal-out' : 'fade-in'} onClick={onClose} style={{
       position: 'fixed', inset: 0, background: 'rgba(58,46,40,0.4)', zIndex: 60,
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20
     }}>
-      <div onClick={e => e.stopPropagation()} style={{
+      <div onClick={e => e.stopPropagation()} className={closing ? 'modal-panel-out' : ''} style={{
         background: '#fff', padding: '14px 14px 20px', borderRadius: 3, maxWidth: 420, width: '100%',
         boxShadow: '0 20px 60px rgba(0,0,0,0.35)', position: 'relative'
       }}>
@@ -983,6 +1033,7 @@ function PhotoLightbox({ photo, onClose, onSaveCaption, onDelete }) {
 function MemoriesPage({ photos, addPhoto, updatePhoto, openBooth, openQuickCamera }) {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState(null);
+  const selectedT = useModalTransition(selected);
   const fileRef = useRef(null);
   const handleFile = async file => {
     if (!file) return;
@@ -1017,9 +1068,9 @@ function MemoriesPage({ photos, addPhoto, updatePhoto, openBooth, openQuickCamer
           {sorted.map((p, i) => <Polaroid key={p.id} p={p} i={i} onOpen={() => setSelected(p)} onSaveCaption={c => updatePhoto(p.id, { caption: c })} />)}
         </div>
       )}
-      {selected && ReactDOM.createPortal(
-        <PhotoLightbox photo={photos.find(p => p.id === selected.id) || selected} onClose={() => setSelected(null)}
-          onSaveCaption={caption => updatePhoto(selected.id, { caption })} />,
+      {selectedT.show && ReactDOM.createPortal(
+        <PhotoLightbox photo={photos.find(p => p.id === selectedT.content.id) || selectedT.content} onClose={() => setSelected(null)}
+          onSaveCaption={caption => updatePhoto(selectedT.content.id, { caption })} closing={selectedT.closing} />,
         document.body
       )}
     </div>
@@ -1143,7 +1194,7 @@ function TaskRow({ t, completion, onComplete, onUpdate, onUncomplete, onRemove }
 }
 
 /* ============================================================= REWARD WHEEL */
-function RewardWheelModal({ options, spinsAvailable, onSpin, onClose, onAddOption, onRemoveOption }) {
+function RewardWheelModal({ options, spinsAvailable, onSpin, onClose, onAddOption, onRemoveOption, closing }) {
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState(null);
@@ -1177,8 +1228,8 @@ function RewardWheelModal({ options, spinsAvailable, onSpin, onClose, onAddOptio
   };
 
   return (
-    <div className="fade-in" onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(58,46,40,0.35)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: C.paper, borderRadius: 20, padding: 24, maxWidth: 420, width: '100%', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', textAlign: 'center', position: 'relative' }}>
+    <div className={closing ? 'modal-out' : 'fade-in'} onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(58,46,40,0.35)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <div onClick={e => e.stopPropagation()} className={closing ? 'modal-panel-out' : ''} style={{ background: C.paper, borderRadius: 20, padding: 24, maxWidth: 420, width: '100%', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', textAlign: 'center', position: 'relative' }}>
         <button onClick={onClose} className="press" style={{ position: 'absolute', top: 12, right: 12, background: 'none', border: 'none', cursor: 'pointer', color: C.sub, fontSize: 18 }}>✕</button>
         <h3 style={{ fontFamily: 'Caveat', fontSize: 26, fontWeight: 700, margin: '0 0 16px', color: C.ink }}>Spin for a reward</h3>
         <div style={{ position: 'relative', width: 240, height: 240, margin: '0 auto 20px' }}>
@@ -1238,6 +1289,7 @@ function dailyTasks(templates) {
 function TogetherPage({ tasksData, setTasksData, activeUser, rewards, setRewards }) {
   const [customText, setCustomText] = useState('');
   const [showWheel, setShowWheel] = useState(false);
+  const wheelT = useModalTransition(showWheel);
   const today = todayStr();
   const todaysCompletions = tasksData.completions[today] || {};
 
@@ -1348,8 +1400,8 @@ function TogetherPage({ tasksData, setTasksData, activeUser, rewards, setRewards
         </div>
       </div>
 
-      {showWheel && ReactDOM.createPortal(
-        <RewardWheelModal options={options} spinsAvailable={mySpins} onSpin={onSpin} onClose={() => setShowWheel(false)} onAddOption={onAddOption} onRemoveOption={onRemoveOption} />,
+      {wheelT.show && ReactDOM.createPortal(
+        <RewardWheelModal options={options} spinsAvailable={mySpins} onSpin={onSpin} onClose={() => setShowWheel(false)} onAddOption={onAddOption} onRemoveOption={onRemoveOption} closing={wheelT.closing} />,
         document.body
       )}
     </div>
@@ -1598,7 +1650,8 @@ function CalendarView({ plans, config }) {
   );
 }
 
-function PlansPage({ plans, setPlans, config, activeUser }) {
+function PlansPage({ plans, setPlans, config, activeUser, wishlist, setWishlist }) {
+  const [view, setView] = useState('calendar');
   const [text, setText] = useState('');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -1626,55 +1679,124 @@ function PlansPage({ plans, setPlans, config, activeUser }) {
 
   return (
     <div style={{ maxWidth: 520, margin: '0 auto', padding: '32px 20px 40px' }}>
-      <div style={{ marginBottom: 18 }}>
-        <div style={{ fontFamily: 'Indie Flower', fontSize: 13, color: C.faint, letterSpacing: 0.5 }}>LOOKING AHEAD</div>
-        <h2 style={{ fontFamily: 'Caveat', fontSize: 30, fontWeight: 700, margin: '2px 0 0', color: C.ink }}>Things to do together</h2>
+      <div style={{ marginBottom: 18, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <div style={{ fontFamily: 'Indie Flower', fontSize: 13, color: C.faint, letterSpacing: 0.5 }}>LOOKING AHEAD</div>
+          <h2 style={{ fontFamily: 'Caveat', fontSize: 30, fontWeight: 700, margin: '2px 0 0', color: C.ink }}>Things to do together</h2>
+        </div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button onClick={() => setView('calendar')} className="press" style={{
+            border: 'none', borderRadius: 999, padding: '7px 14px', fontSize: 13, cursor: 'pointer',
+            fontFamily: "'Patrick Hand', cursive", background: view === 'calendar' ? C.accent : C.paper,
+            color: view === 'calendar' ? '#fff' : C.sub, border: view === 'calendar' ? 'none' : `1.5px solid ${C.line}`
+          }}>Calendar</button>
+          <button onClick={() => setView('wishlist')} className="press" style={{
+            border: 'none', borderRadius: 999, padding: '7px 14px', fontSize: 13, cursor: 'pointer',
+            fontFamily: "'Patrick Hand', cursive", background: view === 'wishlist' ? C.accent : C.paper,
+            color: view === 'wishlist' ? '#fff' : C.sub, border: view === 'wishlist' ? 'none' : `1.5px solid ${C.line}`
+          }}>Bucket list</button>
+        </div>
       </div>
 
-      <CalendarView plans={plans} config={config} />
+      {view === 'wishlist' ? (
+        <BucketListSection wishlist={wishlist} setWishlist={setWishlist} activeUser={activeUser} />
+      ) : (
+        <React.Fragment>
+          <CalendarView plans={plans} config={config} />
 
-      <ShiftForm onAddShift={addShift} />
+          <ShiftForm onAddShift={addShift} />
 
-      <form onSubmit={add} style={{ display: 'flex', gap: 8, marginBottom: 18, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <div style={{ flex: 2, minWidth: 160 }}>
-          <div style={{ fontFamily: 'Indie Flower', fontSize: 12, color: C.sub, marginBottom: 3 }}>Idea</div>
-          <Input value={text} onChange={e => setText(e.target.value)} placeholder="A date idea, a trip…" />
-        </div>
-        <div style={{ flex: 1, minWidth: 140 }}>
-          <div style={{ fontFamily: 'Indie Flower', fontSize: 12, color: C.sub, marginBottom: 3 }}>Date</div>
-          <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
-        </div>
-        <div style={{ flex: 1, minWidth: 110 }}>
-          <div style={{ fontFamily: 'Indie Flower', fontSize: 12, color: C.sub, marginBottom: 3 }}>Time</div>
-          <Input type="time" value={time} onChange={e => setTime(e.target.value)} />
+          <form onSubmit={add} style={{ display: 'flex', gap: 8, marginBottom: 18, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div style={{ flex: 2, minWidth: 160 }}>
+              <div style={{ fontFamily: 'Indie Flower', fontSize: 12, color: C.sub, marginBottom: 3 }}>Idea</div>
+              <Input value={text} onChange={e => setText(e.target.value)} placeholder="A date idea, a trip…" />
+            </div>
+            <div style={{ flex: 1, minWidth: 140 }}>
+              <div style={{ fontFamily: 'Indie Flower', fontSize: 12, color: C.sub, marginBottom: 3 }}>Date</div>
+              <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
+            </div>
+            <div style={{ flex: 1, minWidth: 110 }}>
+              <div style={{ fontFamily: 'Indie Flower', fontSize: 12, color: C.sub, marginBottom: 3 }}>Time</div>
+              <Input type="time" value={time} onChange={e => setTime(e.target.value)} />
+            </div>
+            <Btn type="submit" variant="accent" rot={1}>Add</Btn>
+          </form>
+
+          {sorted.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '48px 20px', color: C.sub, fontSize: 16 }}>Nothing planned yet — add an idea.</div>
+          ) : (
+            <Paper torn tone={3} rotate={0.4} style={{ padding: '4px 18px' }}>
+              {sorted.map(p => (
+                <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 4px', borderBottom: `1px dashed ${C.line}` }}>
+                  <button onClick={() => toggle(p.id)} className="press" style={{
+                    width: 26, height: 26, minWidth: 26, borderRadius: '50%',
+                    border: p.done ? 'none' : `1.5px dashed ${C.faint}`, background: 'transparent',
+                    color: C.sage, fontSize: 15, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
+                  }}>{p.done ? <Doodle type="check" size={14} inline stroke={C.sage} /> : ''}</button>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 16, color: p.done ? C.faint : C.ink, textDecoration: p.done ? 'line-through' : 'none', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {p.type === 'shift' && <Doodle type="calendar" size={13} inline stroke={C.faint} />}
+                      {p.text}
+                    </div>
+                    {p.date && <div style={{ fontFamily: 'Indie Flower', fontSize: 12, color: C.sub }}>{p.date}{p.time ? ' · ' + formatTime12(p.time) : ''}</div>}
+                  </div>
+                  <button onClick={() => remove(p.id)} className="press" style={{ background: 'none', border: 'none', color: C.faint, cursor: 'pointer', fontSize: 14 }}>✕</button>
+                </div>
+              ))}
+            </Paper>
+          )}
+        </React.Fragment>
+      )}
+    </div>
+  );
+}
+
+function BucketListSection({ wishlist, setWishlist, activeUser }) {
+  const [text, setText] = useState('');
+  const add = e => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    setWishlist([...(wishlist || []), { id: uid(), text: text.trim(), done: false, addedBy: activeUser, at: Date.now() }]);
+    setText('');
+  };
+  const toggle = id => setWishlist(wishlist.map(w => w.id === id ? { ...w, done: !w.done } : w));
+  const remove = id => setWishlist(wishlist.filter(w => w.id !== id));
+  const sorted = [...(wishlist || [])].sort((a, b) => {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    return (b.at || 0) - (a.at || 0);
+  });
+
+  return (
+    <React.Fragment>
+      <form onSubmit={add} style={{ display: 'flex', gap: 8, marginBottom: 18, alignItems: 'flex-end' }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontFamily: 'Indie Flower', fontSize: 12, color: C.sub, marginBottom: 3 }}>Someday…</div>
+          <Input value={text} onChange={e => setText(e.target.value)} placeholder="A place to visit, a thing to try…" />
         </div>
         <Btn type="submit" variant="accent" rot={1}>Add</Btn>
       </form>
 
       {sorted.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '48px 20px', color: C.sub, fontSize: 16 }}>Nothing planned yet — add an idea.</div>
+        <div style={{ textAlign: 'center', padding: '48px 20px', color: C.sub, fontSize: 16 }}>Nothing on the list yet — add a wish.</div>
       ) : (
-        <Paper torn tone={3} rotate={0.4} style={{ padding: '4px 18px' }}>
-          {sorted.map(p => (
-            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 4px', borderBottom: `1px dashed ${C.line}` }}>
-              <button onClick={() => toggle(p.id)} className="press" style={{
+        <Paper torn tone={3} rotate={-0.4} style={{ padding: '4px 18px' }}>
+          {sorted.map(w => (
+            <div key={w.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 4px', borderBottom: `1px dashed ${C.line}` }}>
+              <button onClick={() => toggle(w.id)} className="press" style={{
                 width: 26, height: 26, minWidth: 26, borderRadius: '50%',
-                border: p.done ? 'none' : `1.5px dashed ${C.faint}`, background: 'transparent',
+                border: w.done ? 'none' : `1.5px dashed ${C.faint}`, background: 'transparent',
                 color: C.sage, fontSize: 15, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
-              }}>{p.done ? <Doodle type="check" size={14} inline stroke={C.sage} /> : ''}</button>
+              }}>{w.done ? <Doodle type="check" size={14} inline stroke={C.sage} style={{ animation: 'heartPop 0.4s ease' }} /> : ''}</button>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 16, color: p.done ? C.faint : C.ink, textDecoration: p.done ? 'line-through' : 'none', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {p.type === 'shift' && <Doodle type="calendar" size={13} inline stroke={C.faint} />}
-                  {p.text}
-                </div>
-                {p.date && <div style={{ fontFamily: 'Indie Flower', fontSize: 12, color: C.sub }}>{p.date}{p.time ? ' · ' + formatTime12(p.time) : ''}</div>}
+                <div style={{ fontSize: 16, color: w.done ? C.faint : C.ink, textDecoration: w.done ? 'line-through' : 'none' }}>{w.text}</div>
+                {w.addedBy && <div style={{ fontFamily: 'Indie Flower', fontSize: 12, color: C.sub }}>Added by {w.addedBy}</div>}
               </div>
-              <button onClick={() => remove(p.id)} className="press" style={{ background: 'none', border: 'none', color: C.faint, cursor: 'pointer', fontSize: 14 }}>✕</button>
+              <button onClick={() => remove(w.id)} className="press" style={{ background: 'none', border: 'none', color: C.faint, cursor: 'pointer', fontSize: 14 }}>✕</button>
             </div>
           ))}
         </Paper>
       )}
-    </div>
+    </React.Fragment>
   );
 }
 
@@ -1704,8 +1826,9 @@ function KikiBubble({ label, entry, flip, figure = 'kiki', onClear }) {
 }
 
 /* ============================================================= HOME */
-function HomePage({ config, photos, addPhoto, updatePhoto, deletePhoto, tasksData, activeUser, plans, streak, status, setStatus, statusLog, setStatusLog, goTo, openBooth, openTurnBooth, openQuickCamera, onSignOut }) {
+function HomePage({ config, photos, addPhoto, updatePhoto, deletePhoto, tasksData, activeUser, plans, streak, status, setStatus, statusLog, setStatusLog, goTo, openBooth, openTurnBooth, openQuickCamera, onSignOut, lastNudge, nudgeSeenAt, onSendNudge, onDismissNudge }) {
   const partnerName = activeUser === config.nameA ? config.nameB : config.nameA;
+  const showNudgeBanner = !!(lastNudge && lastNudge.from === partnerName && lastNudge.at > ((nudgeSeenAt && nudgeSeenAt[activeUser]) || 0));
   const myLog = statusLog[activeUser] || [];
   const theirLog = statusLog[partnerName] || [];
   const today = todayStr();
@@ -1718,6 +1841,7 @@ function HomePage({ config, photos, addPhoto, updatePhoto, deletePhoto, tasksDat
   const [customText, setCustomText] = useState('');
   const [customOpen, setCustomOpen] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
+  const selectedPhotoT = useModalTransition(selectedPhoto);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
   const handleFile = async file => {
@@ -1742,6 +1866,13 @@ function HomePage({ config, photos, addPhoto, updatePhoto, deletePhoto, tasksDat
   const streakBroken = streakGap === null || streakGap >= 2;
   const streakCount = streakBroken ? 0 : streak.count;
   const streakLit = streak.last === today;
+  const milestone = nextMilestone(config.togetherSince);
+  const [justNudged, setJustNudged] = useState(false);
+  const handleNudge = () => {
+    onSendNudge();
+    setJustNudged(true);
+    setTimeout(() => setJustNudged(false), 1200);
+  };
 
   const submitCustom = e => {
     e.preventDefault();
@@ -1780,6 +1911,28 @@ function HomePage({ config, photos, addPhoto, updatePhoto, deletePhoto, tasksDat
         </div>
       </div>
 
+      {showNudgeBanner && (
+        <div className="fade-up press" onClick={onDismissNudge} style={{
+          display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', textAlign: 'center',
+          background: '#FFD3E2', borderRadius: 999, padding: '9px 16px', marginBottom: 12, cursor: 'pointer',
+          fontFamily: "'Patrick Hand', cursive", fontSize: 14, color: C.ink
+        }}>
+          <Doodle type="heart" size={14} inline stroke={C.accentDark} />
+          {partnerName} is thinking of you 💛
+        </div>
+      )}
+
+      {milestone && (
+        <div onClick={() => goTo(3)} className="press" style={{
+          display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', textAlign: 'center',
+          background: C.accentSoft, borderRadius: 999, padding: '9px 16px', marginBottom: 12, cursor: 'pointer',
+          fontFamily: "'Patrick Hand', cursive", fontSize: 14, color: C.ink
+        }}>
+          <Doodle type="star" size={14} inline stroke={C.accentDark} />
+          {milestone.label} in {milestone.daysAway} day{milestone.daysAway === 1 ? '' : 's'} — {milestone.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+        </div>
+      )}
+
       {nextPlan && (
         <div onClick={() => goTo(3)} className="press" style={{
           display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', textAlign: 'center',
@@ -1790,6 +1943,12 @@ function HomePage({ config, photos, addPhoto, updatePhoto, deletePhoto, tasksDat
           Coming up: {nextPlan.text} — {new Date(nextPlan.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}{nextPlan.time ? ' · ' + formatTime12(nextPlan.time) : ''}
         </div>
       )}
+
+      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
+        <Btn variant="accent" onClick={handleNudge} rot={0.4}>
+          <Doodle type="heart" size={15} inline stroke="#fff" style={justNudged ? { animation: 'heartPop 0.5s ease' } : undefined} /> {justNudged ? 'Sent!' : `Thinking of ${partnerName}`}
+        </Btn>
+      </div>
 
       <Paper rotate={-0.4} tone={1} style={{ padding: 18, marginBottom: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
@@ -1859,9 +2018,9 @@ function HomePage({ config, photos, addPhoto, updatePhoto, deletePhoto, tasksDat
       ) : (
         <Paper rotate={-0.5} style={{ padding: 16, marginBottom: 30, textAlign: 'center', color: C.sub, fontSize: 15 }}>No memories yet — add your first one!</Paper>
       )}
-      {selectedPhoto && ReactDOM.createPortal(
-        <PhotoLightbox photo={selectedPhoto} onClose={() => setSelectedPhoto(null)} onSaveCaption={c => { updatePhoto(selectedPhoto.id, { caption: c }); setSelectedPhoto(p => p && { ...p, caption: c }); }}
-          onDelete={() => { deletePhoto(selectedPhoto.id); setSelectedPhoto(null); }} />,
+      {selectedPhotoT.show && ReactDOM.createPortal(
+        <PhotoLightbox photo={selectedPhotoT.content} onClose={() => setSelectedPhoto(null)} onSaveCaption={c => { updatePhoto(selectedPhotoT.content.id, { caption: c }); setSelectedPhoto(p => p && { ...p, caption: c }); }}
+          onDelete={() => { deletePhoto(selectedPhotoT.content.id); setSelectedPhoto(null); }} closing={selectedPhotoT.closing} />,
         document.body
       )}
 
@@ -2268,7 +2427,8 @@ function NotebookTabs({ active, onChange }) {
   return (
     <div style={{
       position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 30,
-      display: 'flex', justifyContent: 'center', gap: 6, padding: '0 10px',
+      display: 'flex', justifyContent: 'center', gap: 6,
+      padding: '0 10px calc(6px + env(safe-area-inset-bottom, 0px))',
       pointerEvents: 'none'
     }}>
       <div style={{ display: 'flex', gap: 6, pointerEvents: 'auto', maxWidth: 640, width: '100%', justifyContent: 'center' }}>
@@ -2308,13 +2468,39 @@ function App() {
   const [statusLog, setStatusLog] = useState({});
   const [rewards, setRewards] = useState({ points: {}, spins: {}, options: DEFAULT_REWARD_OPTIONS.slice(), log: [] });
   const [streak, setStreak] = useState({ count: 0, last: '' });
+  const [wishlist, setWishlist] = useState([]);
+  const [lastNudge, setLastNudge] = useState(null);
+  const [nudgeSeenAt, setNudgeSeenAt] = useState({});
   const skipSaveRef = useRef(false);
   const [authedUser, setAuthedUser] = useState(null);
   const [showWelcome, setShowWelcome] = useState(false);
   const [showPhotobooth, setShowPhotobooth] = useState(false);
   const [showTurnPhotobooth, setShowTurnPhotobooth] = useState(false);
   const [showQuickCamera, setShowQuickCamera] = useState(false);
+  const photoboothT = useModalTransition(showPhotobooth);
+  const turnPhotoboothT = useModalTransition(showTurnPhotobooth);
+  const quickCameraT = useModalTransition(showQuickCamera);
   const [tab, setTab] = useState(0);
+  const touchRef = useRef({ tracking: false });
+  const SWIPE_THRESHOLD = 60;
+  const SWIPE_RESTRAINT = 75;
+  const onTabTouchStart = e => {
+    const t = e.touches[0];
+    touchRef.current = { x: t.clientX, y: t.clientY, dx: 0, dy: 0, tracking: true };
+  };
+  const onTabTouchMove = e => {
+    if (!touchRef.current.tracking) return;
+    const t = e.touches[0];
+    touchRef.current.dx = t.clientX - touchRef.current.x;
+    touchRef.current.dy = t.clientY - touchRef.current.y;
+  };
+  const onTabTouchEnd = () => {
+    const { dx = 0, dy = 0, tracking } = touchRef.current;
+    touchRef.current.tracking = false;
+    if (!tracking || Math.abs(dx) < SWIPE_THRESHOLD || Math.abs(dy) > SWIPE_RESTRAINT) return;
+    if (dx < 0 && tab < TABS.length - 1) setTab(tab + 1);
+    else if (dx > 0 && tab > 0) setTab(tab - 1);
+  };
 
   useEffect(() => {
     (async () => {
@@ -2328,6 +2514,9 @@ function App() {
         setStatusLog(state.statusLog || {});
         setRewards(state.rewards || { points: {}, spins: {}, options: DEFAULT_REWARD_OPTIONS.slice(), log: [] });
         setStreak(state.streak || { count: 0, last: '' });
+        setWishlist(state.wishlist || []);
+        setLastNudge(state.lastNudge || null);
+        setNudgeSeenAt(state.nudgeSeenAt || {});
       }
       // Photos live in their own Firestore collection (one small doc per photo) so they
       // never bump into the 1MiB single-document cap the way a shared array would.
@@ -2353,8 +2542,8 @@ function App() {
   useEffect(() => {
     if (loading) return;
     if (skipSaveRef.current) { skipSaveRef.current = false; return; }
-    saveState({ config, tasks: tasksData, notes, plans, status, statusLog, rewards, streak, updatedAt: Date.now() });
-  }, [config, tasksData, notes, plans, status, statusLog, rewards, streak]);
+    saveState({ config, tasks: tasksData, notes, plans, status, statusLog, rewards, streak, wishlist, lastNudge, nudgeSeenAt, updatedAt: Date.now() });
+  }, [config, tasksData, notes, plans, status, statusLog, rewards, streak, wishlist, lastNudge, nudgeSeenAt]);
 
   // Live-ish sync: poll the shared doc every ~4.5s so statuses/notes/tasks/rewards made on
   // one phone show up on the other without a manual refresh. Deliberately NOT polling the
@@ -2362,7 +2551,7 @@ function App() {
   // burn through the free daily read quota fast as the photo count grows. Photos still load
   // fresh each time the app opens; just not live tick-to-tick.
   const latestRef = useRef({});
-  useEffect(() => { latestRef.current = { config, tasksData, notes, plans, status, statusLog, rewards, streak }; });
+  useEffect(() => { latestRef.current = { config, tasksData, notes, plans, status, statusLog, rewards, streak, wishlist, lastNudge, nudgeSeenAt }; });
   useEffect(() => {
     if (loading) return;
     const poll = async () => {
@@ -2382,6 +2571,9 @@ function App() {
       maybeSet(setStatusLog, state.statusLog || {}, cur.statusLog);
       maybeSet(setRewards, state.rewards || { points: {}, spins: {}, options: DEFAULT_REWARD_OPTIONS.slice(), log: [] }, cur.rewards);
       maybeSet(setStreak, state.streak || { count: 0, last: '' }, cur.streak);
+      maybeSet(setWishlist, state.wishlist || [], cur.wishlist);
+      maybeSet(setLastNudge, state.lastNudge || null, cur.lastNudge);
+      maybeSet(setNudgeSeenAt, state.nudgeSeenAt || {}, cur.nudgeSeenAt);
       if (anyChanged) skipSaveRef.current = true;
     };
     const t = setInterval(poll, 4500);
@@ -2419,9 +2611,11 @@ function App() {
   };
   const addNote = n => { setNotes(prev => [...prev, n]); recordActivity(); };
   const removeNote = id => setNotes(prev => prev.filter(n => n.id !== id));
+  const sendNudge = () => { setLastNudge({ from: authedUser, at: Date.now() }); };
+  const dismissNudge = () => { setNudgeSeenAt(prev => ({ ...prev, [authedUser]: Date.now() })); };
 
   if (loading) {
-    return <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><PencilHeartLoader /></div>;
+    return <div className="min-h-dvh" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><PencilHeartLoader /></div>;
   }
   if (!config.setupDone) {
     return <SetupScreen onDone={c => { setConfig(c); setAuthedUser(c.nameA); setShowWelcome(true); }} />;
@@ -2435,31 +2629,37 @@ function App() {
 
   const pages = [
     <HomePage key="home" config={config} photos={photos} addPhoto={addPhoto} updatePhoto={updatePhoto} deletePhoto={deletePhoto} tasksData={tasksData} activeUser={authedUser} plans={plans} streak={streak}
-      status={status} setStatus={setStatus} statusLog={statusLog} setStatusLog={setStatusLog} goTo={setTab} openBooth={() => setShowPhotobooth(true)} openTurnBooth={() => setShowTurnPhotobooth(true)} openQuickCamera={() => setShowQuickCamera(true)} onSignOut={() => setAuthedUser(null)} />,
+      status={status} setStatus={setStatus} statusLog={statusLog} setStatusLog={setStatusLog} goTo={setTab} openBooth={() => setShowPhotobooth(true)} openTurnBooth={() => setShowTurnPhotobooth(true)} openQuickCamera={() => setShowQuickCamera(true)} onSignOut={() => setAuthedUser(null)}
+      lastNudge={lastNudge} nudgeSeenAt={nudgeSeenAt} onSendNudge={sendNudge} onDismissNudge={dismissNudge} />,
     <NotesPage key="notes" notes={notes} addNote={addNote} removeNote={removeNote} activeUser={authedUser} />,
     <TogetherPage key="together" tasksData={tasksData} setTasksData={setTasksData} activeUser={authedUser} rewards={rewards} setRewards={setRewards} />,
-    <PlansPage key="plans" plans={plans} setPlans={setPlans} config={config} activeUser={authedUser} />
+    <PlansPage key="plans" plans={plans} setPlans={setPlans} config={config} activeUser={authedUser} wishlist={wishlist} setWishlist={setWishlist} />
   ];
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, position: 'relative', overflowX: 'hidden' }}>
+    <div className="min-h-dvh" style={{ background: C.bg, position: 'relative', overflowX: 'hidden' }}>
       <AmbientBackground />
       <AddToHomeBanner />
-      <div style={{ position: 'relative', zIndex: 1, overflowX: 'hidden' }}>
+      <div
+        onTouchStart={onTabTouchStart}
+        onTouchMove={onTabTouchMove}
+        onTouchEnd={onTabTouchEnd}
+        style={{ position: 'relative', zIndex: 1, overflowX: 'hidden', touchAction: 'pan-y' }}
+      >
         <div style={{ display: 'flex', width: `${TABS.length * 100}%`, transform: `translateX(-${tab * (100 / TABS.length)}%)`, transition: 'transform 0.55s cubic-bezier(.4,0,.2,1)' }}>
           {pages.map((p, i) => (
-            <div key={i} style={{ width: `${100 / TABS.length}%`, minHeight: '100vh', paddingBottom: 90 }}>{p}</div>
+            <div key={i} className="min-h-dvh" style={{ width: `${100 / TABS.length}%`, paddingBottom: 'calc(90px + env(safe-area-inset-bottom, 0px))' }}>{p}</div>
           ))}
         </div>
       </div>
       <NotebookTabs active={tab} onChange={setTab} />
 
-      {showPhotobooth && (
-        <div className="fade-in" onClick={() => setShowPhotobooth(false)} style={{
+      {photoboothT.show && (
+        <div className={photoboothT.closing ? 'modal-out' : 'fade-in'} onClick={() => setShowPhotobooth(false)} style={{
           position: 'fixed', inset: 0, background: 'rgba(58,46,40,0.3)', zIndex: 55,
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20
         }}>
-          <div onClick={e => e.stopPropagation()} className="hand-tilt" style={{
+          <div onClick={e => e.stopPropagation()} className={`hand-tilt${photoboothT.closing ? ' modal-panel-out' : ''}`} style={{
             background: C.paper, borderRadius: '22px 10px 22px 10px/10px 22px 10px 22px', padding: 20, maxWidth: 420, width: '100%',
             border: `2px solid ${C.ink}`, boxShadow: '5px 6px 0 rgba(58,46,40,0.15)', position: 'relative', transform: 'rotate(-0.6deg)'
           }}>
@@ -2472,12 +2672,12 @@ function App() {
         </div>
       )}
 
-      {showTurnPhotobooth && (
-        <div className="fade-in" onClick={() => setShowTurnPhotobooth(false)} style={{
+      {turnPhotoboothT.show && (
+        <div className={turnPhotoboothT.closing ? 'modal-out' : 'fade-in'} onClick={() => setShowTurnPhotobooth(false)} style={{
           position: 'fixed', inset: 0, background: 'rgba(58,46,40,0.3)', zIndex: 55,
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20
         }}>
-          <div onClick={e => e.stopPropagation()} style={{ background: C.paper, borderRadius: 20, padding: 20, maxWidth: 380, width: '100%', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', maxHeight: '90vh', overflowY: 'auto' }}>
+          <div onClick={e => e.stopPropagation()} className={turnPhotoboothT.closing ? 'modal-panel-out' : ''} style={{ background: C.paper, borderRadius: 20, padding: 20, maxWidth: 380, width: '100%', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 style={{ fontFamily: 'Caveat', fontSize: 22, fontWeight: 700, margin: 0 }}><Doodle type="star" size={18} inline stroke={C.ink} /> Together Photobooth</h3>
               <button onClick={() => setShowTurnPhotobooth(false)} className="press" style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.sub, fontSize: 18 }}>✕</button>
@@ -2487,12 +2687,12 @@ function App() {
         </div>
       )}
 
-      {showQuickCamera && (
-        <div className="fade-in" onClick={() => setShowQuickCamera(false)} style={{
+      {quickCameraT.show && (
+        <div className={quickCameraT.closing ? 'modal-out' : 'fade-in'} onClick={() => setShowQuickCamera(false)} style={{
           position: 'fixed', inset: 0, background: 'rgba(58,46,40,0.3)', zIndex: 55,
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20
         }}>
-          <div onClick={e => e.stopPropagation()} className="hand-tilt" style={{
+          <div onClick={e => e.stopPropagation()} className={`hand-tilt${quickCameraT.closing ? ' modal-panel-out' : ''}`} style={{
             background: C.paper, borderRadius: '22px 10px 22px 10px/10px 22px 10px 22px', padding: 20, maxWidth: 420, width: '100%',
             border: `2px solid ${C.ink}`, boxShadow: '5px 6px 0 rgba(58,46,40,0.15)', position: 'relative', transform: 'rotate(0.6deg)'
           }}>
@@ -2538,7 +2738,7 @@ function GoogleSignInScreen() {
     });
   }, []);
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden', background: '#EFE0C4' }}>
+    <div className="min-h-dvh" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden', background: '#EFE0C4' }}>
       <LoginBackgroundWords />
       <div className="fade-up" style={{ maxWidth: 360, width: '100%', position: 'relative', zIndex: 1, textAlign: 'center' }}>
         <Doodle type="heart" size={30} inline />
@@ -2556,7 +2756,7 @@ function GoogleSignInScreen() {
 }
 function NotAuthorizedScreen({ email }) {
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
+    <div className="min-h-dvh" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
       <div>
         <p style={{ fontSize: 17, color: C.ink, marginBottom: 14 }}>{email} isn’t invited to this one 💌</p>
         <Btn variant="ghost" onClick={() => signOutOfGoogle()} rot={0}>Try a different account</Btn>
@@ -2576,7 +2776,7 @@ function AuthGate() {
     return () => unsub();
   }, []);
   if (status === 'loading') {
-    return <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><PencilHeartLoader /></div>;
+    return <div className="min-h-dvh" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><PencilHeartLoader /></div>;
   }
   if (status === 'signedOut') return <GoogleSignInScreen />;
   if (status === 'unauthorized') return <NotAuthorizedScreen email={email} />;
