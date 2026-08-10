@@ -12,6 +12,8 @@
 <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
 <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/CustomEase.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.15.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.15.0/firebase-auth-compat.js"></script>
 <style>
@@ -1946,7 +1948,7 @@ function KikiBubble({ label, entry, flip, figure = 'kiki', onClear }) {
 }
 
 /* ============================================================= HOME */
-function HomePage({ config, photos, addPhoto, updatePhoto, deletePhoto, tasksData, activeUser, plans, streak, status, setStatus, statusLog, setStatusLog, goTo, openBooth, openTurnBooth, openQuickCamera, onSignOut, lastNudge, nudgeSeenAt, onSendNudge, onDismissNudge }) {
+function HomePage({ config, photos, addPhoto, updatePhoto, deletePhoto, tasksData, activeUser, plans, streak, status, setStatus, statusLog, setStatusLog, goTo, openBooth, openTurnBooth, openQuickCamera, openPhotoBook, onSignOut, lastNudge, nudgeSeenAt, onSendNudge, onDismissNudge }) {
   const partnerName = activeUser === config.nameA ? config.nameB : config.nameA;
   const showNudgeBanner = !!(lastNudge && lastNudge.from === partnerName && lastNudge.at > ((nudgeSeenAt && nudgeSeenAt[activeUser]) || 0));
   const myLog = statusLog[activeUser] || [];
@@ -2124,6 +2126,7 @@ function HomePage({ config, photos, addPhoto, updatePhoto, deletePhoto, tasksDat
         <Btn variant="subtle" onClick={() => goTo(1)} rot={1}><Doodle type="flower" size={15} inline stroke={C.ink} /> Leave Note</Btn>
         <Btn variant="subtle" onClick={openQuickCamera} rot={-0.5}><Doodle type="camera" size={15} inline stroke={C.ink} /> Take Photo</Btn>
         <Btn variant="subtle" onClick={() => goTo(3)} rot={0.6}><Doodle type="calendar" size={15} inline stroke={C.ink} /> Calendar</Btn>
+        <Btn variant="subtle" onClick={openPhotoBook} rot={-0.4}><Doodle type="book" size={15} inline stroke={C.ink} /> Photo Book</Btn>
       </div>
 
       <div style={{ marginBottom: 10 }}>
@@ -2536,6 +2539,150 @@ function TurnPhotobooth({ activeUser, config, addPhoto, onClose }) {
   );
 }
 
+/* ============================================================= PHOTO BOOK */
+if (window.gsap && window.CustomEase && !gsap.__pageTurnEaseReady) {
+  gsap.registerPlugin(CustomEase);
+  CustomEase.create('pageTurn', '.42,.05,.25,1');
+  gsap.__pageTurnEaseReady = true;
+}
+
+function BookPage({ photo, blankIcon }) {
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: '#FAF5EA', overflow: 'hidden' }}>
+      {photo ? (
+        <React.Fragment>
+          <img src={photo.src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          {photo.caption && (
+            <div style={{
+              position: 'absolute', left: 0, right: 0, bottom: 0, padding: '18px 10px 8px',
+              background: 'linear-gradient(transparent, rgba(0,0,0,0.55))',
+              color: '#fff', fontFamily: "'Patrick Hand', cursive", fontSize: 13, textAlign: 'center'
+            }}>{photo.caption}</div>
+          )}
+        </React.Fragment>
+      ) : (
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0.3 }}>
+          <Doodle type={blankIcon} size={40} stroke={C.faint} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PhotoBook({ photos }) {
+  const ordered = useMemo(() => [...photos].sort((a, b) => {
+    const ad = a.date || '', bd = b.date || '';
+    return ad !== bd ? ad.localeCompare(bd) : (a.at || 0) - (b.at || 0);
+  }), [photos]);
+
+  const spreads = useMemo(() => {
+    const out = [];
+    for (let i = 0; i < ordered.length; i += 2) out.push([ordered[i], ordered[i + 1] || null]);
+    return out;
+  }, [ordered]);
+
+  const [current, setCurrent] = useState(0);
+  const [turn, setTurn] = useState(null); // { dir: 'next' | 'prev', target }
+  const flapRef = useRef(null);
+  const last = spreads.length - 1;
+
+  const goNext = () => { if (!turn && current < last) setTurn({ dir: 'next', target: current + 1 }); };
+  const goPrev = () => { if (!turn && current > 0) setTurn({ dir: 'prev', target: current - 1 }); };
+
+  useEffect(() => {
+    if (!turn || !flapRef.current || !window.gsap) { if (turn) { setCurrent(turn.target); setTurn(null); } return; }
+    const origin = turn.dir === 'next' ? 'left center' : 'right center';
+    gsap.set(flapRef.current, { transformOrigin: origin, rotationY: 0 });
+    gsap.to(flapRef.current, {
+      rotationY: turn.dir === 'next' ? -180 : 180,
+      duration: 0.75,
+      ease: window.CustomEase ? 'pageTurn' : 'power2.inOut',
+      onComplete: () => { setCurrent(turn.target); setTurn(null); }
+    });
+  }, [turn]);
+
+  useEffect(() => {
+    const onKey = e => {
+      if (e.key === 'ArrowRight') goNext();
+      if (e.key === 'ArrowLeft') goPrev();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (!spreads.length) {
+    return (
+      <div style={{ background: C.paper, borderRadius: '18px 8px 18px 8px/8px 18px 8px 18px', padding: 40, textAlign: 'center', color: C.sub, fontFamily: "'Patrick Hand', cursive", fontSize: 16, maxWidth: 420, margin: '0 auto' }}>
+        No memories yet — add a few photos first and they'll show up here.
+      </div>
+    );
+  }
+
+  const liftSide = turn ? (turn.dir === 'next' ? 'right' : 'left') : null;
+  const landSide = turn ? (turn.dir === 'next' ? 'left' : 'right') : null;
+
+  return (
+    <div>
+      <div style={{
+        position: 'relative', width: '100%', aspectRatio: '5/3', maxWidth: 820, margin: '0 auto',
+        borderRadius: 14, boxShadow: '0 20px 50px rgba(0,0,0,0.35)', overflow: 'hidden',
+        background: '#FAF5EA', border: `3px solid ${C.ink}`, perspective: 2000
+      }}>
+        <div style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: '50%', borderRight: `1px solid ${C.line}` }}>
+          <BookPage photo={spreads[current][0]} blankIcon="heart" />
+        </div>
+        <div style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%' }}>
+          <BookPage photo={spreads[current][1]} blankIcon="flower" />
+        </div>
+        <div style={{
+          position: 'absolute', top: 0, bottom: 0, left: '50%', width: 20, marginLeft: -10, pointerEvents: 'none',
+          background: 'linear-gradient(90deg, rgba(0,0,0,0.18), transparent 40%, transparent 60%, rgba(0,0,0,0.18))'
+        }} />
+
+        {turn && (
+          <React.Fragment>
+            <div style={{ position: 'absolute', top: 0, bottom: 0, [liftSide]: 0, width: '50%' }}>
+              <BookPage photo={spreads[turn.target][liftSide === 'left' ? 0 : 1]} blankIcon="heart" />
+            </div>
+            <div ref={flapRef} style={{
+              position: 'absolute', top: 0, bottom: 0, [liftSide]: 0, width: '50%',
+              transformStyle: 'preserve-3d', boxShadow: '0 0 30px rgba(0,0,0,0.3)'
+            }}>
+              <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden' }}>
+                <BookPage photo={spreads[current][liftSide === 'left' ? 0 : 1]} blankIcon="heart" />
+              </div>
+              <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
+                <BookPage photo={spreads[turn.target][landSide === 'left' ? 0 : 1]} blankIcon="flower" />
+              </div>
+            </div>
+          </React.Fragment>
+        )}
+
+        <div onClick={goPrev} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: '50%', cursor: current > 0 ? 'pointer' : 'default' }} />
+        <div onClick={goNext} style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%', cursor: current < last ? 'pointer' : 'default' }} />
+
+        {current > 0 && (
+          <button onClick={goPrev} className="press" style={{
+            position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)',
+            width: 38, height: 38, borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,0.85)',
+            color: C.ink, fontSize: 20, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
+          }}>‹</button>
+        )}
+        {current < last && (
+          <button onClick={goNext} className="press" style={{
+            position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+            width: 38, height: 38, borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,0.85)',
+            color: C.ink, fontSize: 20, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
+          }}>›</button>
+        )}
+      </div>
+      <div style={{ textAlign: 'center', marginTop: 12, fontFamily: "'Patrick Hand', cursive", fontSize: 14, color: '#fff' }}>
+        Page {current + 1} of {spreads.length}
+      </div>
+    </div>
+  );
+}
+
 /* ============================================================= NOTEBOOK TABS */
 const TABS = [
   { key: 'home', icon: 'heart', label: 'Home', bg: '#FFD9E6' },
@@ -2599,6 +2746,7 @@ function App() {
   const photoboothT = useModalTransition(showPhotobooth);
   const turnPhotoboothT = useModalTransition(showTurnPhotobooth);
   const quickCameraT = useModalTransition(showQuickCamera);
+  const [showPhotoBook, setShowPhotoBook] = useState(false);
   const [tab, setTab] = useState(0);
   const touchRef = useRef({ tracking: false });
   const SWIPE_THRESHOLD = 60;
@@ -2746,7 +2894,7 @@ function App() {
 
   const pages = [
     <HomePage key="home" config={config} photos={photos} addPhoto={addPhoto} updatePhoto={updatePhoto} deletePhoto={deletePhoto} tasksData={tasksData} activeUser={authedUser} plans={plans} streak={streak}
-      status={status} setStatus={setStatus} statusLog={statusLog} setStatusLog={setStatusLog} goTo={setTab} openBooth={() => setShowPhotobooth(true)} openTurnBooth={() => setShowTurnPhotobooth(true)} openQuickCamera={() => setShowQuickCamera(true)} onSignOut={() => setAuthedUser(null)}
+      status={status} setStatus={setStatus} statusLog={statusLog} setStatusLog={setStatusLog} goTo={setTab} openBooth={() => setShowPhotobooth(true)} openTurnBooth={() => setShowTurnPhotobooth(true)} openQuickCamera={() => setShowQuickCamera(true)} openPhotoBook={() => setShowPhotoBook(true)} onSignOut={() => setAuthedUser(null)}
       lastNudge={lastNudge} nudgeSeenAt={nudgeSeenAt} onSendNudge={sendNudge} onDismissNudge={dismissNudge} />,
     <NotesPage key="notes" notes={notes} addNote={addNote} removeNote={removeNote} activeUser={authedUser} />,
     <TogetherPage key="together" tasksData={tasksData} setTasksData={setTasksData} activeUser={authedUser} config={config} addPhoto={addPhoto} />,
@@ -2818,6 +2966,21 @@ function App() {
               <button onClick={() => setShowQuickCamera(false)} className="press" style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.sub, fontSize: 18 }}>✕</button>
             </div>
             <QuickCamera addPhoto={addPhoto} onClose={() => setShowQuickCamera(false)} />
+          </div>
+        </div>
+      )}
+
+      {showPhotoBook && (
+        <div className="fade-in" onClick={() => setShowPhotoBook(false)} style={{
+          position: 'fixed', inset: 0, background: 'rgba(58,46,40,0.65)', zIndex: 55,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20
+        }}>
+          <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 860, position: 'relative' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ fontFamily: 'Caveat', fontSize: 24, fontWeight: 700, margin: 0, color: '#fff' }}><Doodle type="book" size={20} inline stroke="#fff" /> Our Photo Book</h3>
+              <button onClick={() => setShowPhotoBook(false)} className="press" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#fff', fontSize: 22 }}>✕</button>
+            </div>
+            <PhotoBook photos={photos} />
           </div>
         </div>
       )}
